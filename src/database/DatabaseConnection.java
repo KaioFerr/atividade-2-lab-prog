@@ -1,26 +1,33 @@
 package database;
 
 import factory.ConnectionFactory;
-
-import java.sql.Connection;
-import java.sql.SQLException;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityManagerFactory;
 
 /**
- * Padrão Singleton: existe uma única instância do gerenciador de conexões
+ * Padrão Singleton: existe uma única instância do gerenciador de persistência
  * durante toda a execução da aplicação.
  *
- * O gerenciador não mantém uma conexão física aberta o tempo todo; ele pede
- * uma conexão nova à ConnectionFactory a cada operação, e quem a usa fecha
- * com try-with-resources.
+ * Com JPA o Singleton fica ainda mais justificado: a EntityManagerFactory é
+ * cara de criar (lê o mapeamento, valida o esquema e abre o pool de conexões)
+ * e deve existir uma só por aplicação. Já o EntityManager é leve e é criado
+ * um novo a cada operação dos DAOs.
  */
 public final class DatabaseConnection {
 
     private static DatabaseConnection instancia;
 
+    private final EntityManagerFactory entityManagerFactory;
+
     // Construtor privado: ninguém de fora consegue criar outra instância
     private DatabaseConnection() {
+        this.entityManagerFactory = ConnectionFactory.criarEntityManagerFactory();
     }
 
+    /**
+     * @throws RuntimeException se não for possível conectar ao banco
+     *                          ou se o mapeamento não bater com as tabelas
+     */
     public static synchronized DatabaseConnection getInstance() {
         if (instancia == null) {
             instancia = new DatabaseConnection();
@@ -28,16 +35,27 @@ public final class DatabaseConnection {
         return instancia;
     }
 
-    public Connection getConnection() throws SQLException {
-        return ConnectionFactory.criarConexao();
+    /** Cada chamada devolve um EntityManager novo; quem usa deve fechá-lo. */
+    public EntityManager getEntityManager() {
+        return entityManagerFactory.createEntityManager();
     }
 
     /** Usado na inicialização para avisar cedo se o banco estiver fora do ar. */
-    public boolean testarConexao() {
-        try (Connection conexao = getConnection()) {
-            return conexao.isValid(2);
-        } catch (SQLException e) {
+    public static boolean testarConexao() {
+        try {
+            getInstance();
+            return true;
+        } catch (RuntimeException e) {
+            // Banco fora do ar chega como ServiceException do Hibernate, não como
+            // PersistenceException; por isso captura RuntimeException
             return false;
+        }
+    }
+
+    /** Libera o pool de conexões ao encerrar a aplicação. */
+    public static synchronized void fechar() {
+        if (instancia != null && instancia.entityManagerFactory.isOpen()) {
+            instancia.entityManagerFactory.close();
         }
     }
 }

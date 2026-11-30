@@ -1,24 +1,18 @@
 package dao;
 
-import database.DatabaseConnection;
+import jakarta.persistence.PersistenceException;
 import model.Usuario;
 import util.SenhaUtil;
 
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.util.Optional;
 
 /**
- * Acesso à tabela usuario. Responsável pela autenticação.
+ * Acesso aos usuários via JPA. Responsável pela autenticação.
  */
-public class UsuarioDAO {
+public class UsuarioDAO extends DAOBase {
 
-    private static final String SQL_BUSCAR_POR_EMAIL =
-            "SELECT id, nome, email, senha FROM usuario WHERE email = ?";
-
-    private final DatabaseConnection database = DatabaseConnection.getInstance();
+    private static final String JPQL_BUSCAR_POR_EMAIL =
+            "SELECT u FROM Usuario u WHERE u.email = :email";
 
     /**
      * Retorna o usuário quando o e-mail existe e a senha confere com o hash salvo.
@@ -29,23 +23,13 @@ public class UsuarioDAO {
     }
 
     public Optional<Usuario> buscarPorEmail(String email) {
-        try (Connection conexao = database.getConnection();
-             PreparedStatement stmt = conexao.prepareStatement(SQL_BUSCAR_POR_EMAIL)) {
-
-            stmt.setString(1, email);
-            try (ResultSet rs = stmt.executeQuery()) {
-                return rs.next() ? Optional.of(mapear(rs)) : Optional.empty();
-            }
-        } catch (SQLException e) {
+        try {
+            return consultar(em -> em.createQuery(JPQL_BUSCAR_POR_EMAIL, Usuario.class)
+                    .setParameter("email", email)
+                    .getResultStream()
+                    .findFirst());
+        } catch (PersistenceException e) {
             throw new DAOException("Erro ao consultar usuário no banco de dados", e);
         }
-    }
-
-    private Usuario mapear(ResultSet rs) throws SQLException {
-        return new Usuario(
-                rs.getInt("id"),
-                rs.getString("nome"),
-                rs.getString("email"),
-                rs.getString("senha"));
     }
 }
