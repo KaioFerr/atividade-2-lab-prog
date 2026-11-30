@@ -1,18 +1,42 @@
 package model;
 
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+
 /**
- * Livro do acervo da biblioteca.
+ * Livro do acervo da biblioteca, mapeado para a tabela livro.
  */
+@Entity
+@Table(name = "livro")
 public class Livro {
 
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY) // AUTO_INCREMENT do MySQL
     private Integer id;
+
+    @Column(nullable = false, length = 150)
     private String titulo;
+
+    @Column(nullable = false, length = 100)
     private String autor;
+
+    @Column(nullable = false, length = 100)
     private String editora;
+
+    @Column(name = "ano_publicacao", nullable = false)
     private Integer anoPublicacao;
+
+    @Column(nullable = false, length = 20, unique = true)
     private String isbn;
+
+    @Column(nullable = false)
     private Integer quantidade;
 
+    /** Construtor sem argumentos exigido pela JPA. */
     public Livro() {
     }
 
