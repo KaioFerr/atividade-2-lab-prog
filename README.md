@@ -10,6 +10,15 @@ objeto-relacional).
 | 1 | JDBC puro (`PreparedStatement`, SQL escrito à mão) | `feat/entrega-1-biblioteca` |
 | 2 | JPA/Hibernate (entidades anotadas, JPQL, `EntityManager`) | `feat/entrega-2-jpa` |
 
+## Demonstração
+
+![Sistema rodando: login, cadastro, pesquisa, edição, validação e exclusão de livros](docs/video/sistema-rodando.gif)
+
+Fluxo gravado da aplicação rodando: tentativa de login com senha errada,
+login válido, cadastro de livro, pesquisa por autor, edição a partir da
+tabela, consulta por ID, validação de campos e exclusão com confirmação.
+Versão em MP4: [`docs/video/sistema-rodando.mp4`](docs/video/sistema-rodando.mp4).
+
 ## Funcionalidades
 
 - Login de funcionários e voluntários (e-mail + senha), validado no MySQL, com
