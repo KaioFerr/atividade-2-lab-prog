@@ -1,28 +1,27 @@
+import controller.LoginController;
+import dao.UsuarioDAO;
+import database.DatabaseConnection;
+import view.LoginView;
+
 import javax.swing.*;
-import java.util.Scanner;
+import java.util.Locale;
 
-//TIP To <b>Run</b> code, press <shortcut actionId="Run"/> or
-// click the <icon src="AllIcons.Actions.Execute"/> icon in the gutter.
 public class Main {
-    public static void main(String[] args) throws Exception {
-        Scanner scan = new Scanner(System.in);
-        Biblioteca biblioteca = new Biblioteca();
-        String cpf;
-        System.out.println("""
-                Digite uma opção:
-                1 - registrar usuário
-                2 - fazer login
-                """);
-        int opcao = scan.nextInt();
-        switch (opcao){
-            case 1:
-                cpf = scan.next();
-                String nome = scan.next();
-                biblioteca.cadastrarUsuario(cpf, nome);
 
-            case 2:
-                cpf = scan.next();
-                System.out.println(biblioteca.loginoPorCPF(cpf));
-        }
+    public static void main(String[] args) {
+        // Botões padrão dos diálogos ("Sim", "Não", "Cancelar") em português
+        Locale.setDefault(Locale.forLanguageTag("pt-BR"));
+        JComponent.setDefaultLocale(Locale.getDefault());
+
+        SwingUtilities.invokeLater(() -> {
+            if (!DatabaseConnection.getInstance().testarConexao()) {
+                JOptionPane.showMessageDialog(null,
+                        "Não foi possível conectar ao banco biblioteca_db.\n"
+                                + "Verifique se o MySQL está em execução e os dados em ConnectionFactory.",
+                        "Erro de conexão", JOptionPane.ERROR_MESSAGE);
+                System.exit(1);
+            }
+            new LoginController(new LoginView(), new UsuarioDAO()).iniciar();
+        });
     }
 }
