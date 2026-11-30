@@ -1,8 +1,14 @@
-# Sistema de Gerenciamento de Biblioteca — Entrega 1
+# Sistema de Gerenciamento de Biblioteca — Entrega 2
 
 Aplicação desktop em **Java Swing** + **MySQL** para a biblioteca comunitária
 *Conhecimento para Todos*. Ela usa os padrões **MVC**, **DAO**, **Factory** e
-**Singleton**, com acesso ao banco via **JDBC**.
+**Singleton**, com persistência via **JPA/Hibernate** (mapeamento
+objeto-relacional).
+
+| Entrega | Persistência | Branch |
+|---|---|---|
+| 1 | JDBC puro (`PreparedStatement`, SQL escrito à mão) | `feat/entrega-1-biblioteca` |
+| 2 | JPA/Hibernate (entidades anotadas, JPQL, `EntityManager`) | `feat/entrega-2-jpa` |
 
 ## Funcionalidades
 
@@ -22,7 +28,7 @@ Aplicação desktop em **Java Swing** + **MySQL** para a biblioteca comunitária
    ```
 
 2. Ajuste usuário e senha do MySQL. O padrão é `root` / `root`, definido em
-   `src/factory/ConnectionFactory.java`. Também dá para sobrescrever pelas
+   `resources/META-INF/persistence.xml`. Também dá para sobrescrever pelas
    variáveis de ambiente `DB_URL`, `DB_USER` e `DB_PASSWORD`.
 
 3. Execute:
@@ -47,14 +53,16 @@ Para cadastrar outro usuário via SQL, gere o hash da senha com
 
 ```
 src
-├── model        Usuario, Livro
+├── model        Usuario, Livro (entidades JPA)
 ├── view         LoginView, MenuPrincipalView, LivroView
 ├── controller   LoginController, MenuPrincipalController, LivroController
-├── dao          UsuarioDAO, LivroDAO, DAOException
-├── factory      ConnectionFactory
-├── database     DatabaseConnection
+├── dao          DAOBase, UsuarioDAO, LivroDAO, DAOException
+├── factory      ConnectionFactory (cria a EntityManagerFactory)
+├── database     DatabaseConnection (Singleton da EntityManagerFactory)
 ├── util         SenhaUtil (hash de senha)
 └── Main.java
+resources
+└── META-INF/persistence.xml   unidade de persistência "bibliotecaPU"
 database
 └── biblioteca_db.sql
 docs/screenshots  capturas de tela
@@ -66,7 +74,7 @@ docs/screenshots  capturas de tela
 
 | Camada | Classes | Responsabilidade |
 |---|---|---|
-| **Model** | `Usuario`, `Livro` | Só representam os dados (atributos, getters e setters), sem lógica de tela ou de banco. |
+| **Model** | `Usuario`, `Livro` | Representam os dados. Na Entrega 2 viraram **entidades JPA**: as anotações descrevem o mapeamento para as tabelas, mas as classes continuam sem lógica de tela ou de banco. |
 | **View** | `LoginView`, `MenuPrincipalView`, `LivroView` | Montam os componentes Swing e expõem métodos como `getTitulo()`, `exibirLivros(...)` e `aoClicarSalvar(listener)`. Não acessam o banco e não validam dados. |
 | **Controller** | `LoginController`, `MenuPrincipalController`, `LivroController` | Registram os listeners nos botões da view, validam a entrada (campos obrigatórios, tamanho máximo, ano e quantidade numéricos), chamam o DAO e atualizam a view com o resultado ou com mensagens de erro. |
 
@@ -81,36 +89,67 @@ Exemplo do fluxo ao salvar um livro: `LivroView` (clique em *Salvar*) →
 - `LivroDAO`: `inserir`, `listarTodos`, `buscarPorId`, `pesquisarPorTituloOuAutor`,
   `atualizar` e `excluir`.
 
-Todo o SQL do sistema está nessas duas classes, como constantes. Views e
-controllers não conhecem SQL nem `java.sql`. Erros de banco são convertidos em
-`DAOException`, com mensagem amigável (por exemplo, ISBN duplicado), para que
-`SQLException` não se espalhe pelas outras camadas.
+- `DAOBase`: classe abstrata com `consultar(...)` e `executarEmTransacao(...)`.
+  Ela abre e fecha o `EntityManager` e faz `begin`/`commit`/`rollback`, para
+  que nenhum DAO repita esse código.
 
-### JDBC
+As consultas ficam nos DAOs, em **JPQL**. Views e controllers não conhecem JPA
+nem SQL. Erros de persistência são convertidos em `DAOException`, com mensagem
+amigável (por exemplo, ISBN duplicado). Como a assinatura pública dos DAOs é a
+mesma da Entrega 1, **nenhum controller nem view precisou mudar** na troca de
+JDBC para JPA. Esse é o principal ganho do padrão DAO.
 
-As operações usam `PreparedStatement` com parâmetros (`?`), o que evita SQL
-injection, e `try-with-resources`, que fecha automaticamente `Connection`,
-`PreparedStatement` e `ResultSet`. No cadastro, o ID gerado pelo `AUTO_INCREMENT`
-é lido com `Statement.RETURN_GENERATED_KEYS`.
+### JPA/Hibernate (Entrega 2)
+
+**Mapeamento objeto-relacional.** As classes do model são entidades:
+
+| Anotação | Onde | Efeito |
+|---|---|---|
+| `@Entity`, `@Table(name = "livro")` | `Livro` | Liga a classe à tabela |
+| `@Id`, `@GeneratedValue(strategy = IDENTITY)` | `id` | Chave primária gerada pelo `AUTO_INCREMENT` do MySQL |
+| `@Column(name = "ano_publicacao")` | `anoPublicacao` | Liga o atributo em camelCase à coluna com outro nome |
+| `@Column(unique = true, length = 20)` | `isbn`, `email` | Documenta as restrições do banco |
+
+**Operações no `LivroDAO`:**
+
+| Operação | Entrega 1 (JDBC) | Entrega 2 (JPA) |
+|---|---|---|
+| Cadastrar | `INSERT` + `RETURN_GENERATED_KEYS` | `em.persist(livro)`, que preenche o id sozinho |
+| Buscar por ID | `SELECT ... WHERE id = ?` + mapeamento manual | `em.find(Livro.class, id)` |
+| Listar / pesquisar | SQL + loop no `ResultSet` | JPQL: `SELECT l FROM Livro l WHERE LOWER(l.titulo) LIKE :termo ...` |
+| Atualizar | `UPDATE ... SET ...` | `em.merge(livro)` |
+| Excluir | `DELETE ... WHERE id = ?` | `em.find(...)` + `em.remove(livro)` |
+
+O código de mapeamento manual (`mapear(ResultSet)`, `preencherCampos(...)`)
+deixou de existir: o Hibernate gera o SQL e converte linhas em objetos.
+
+Consultas JPQL usam parâmetros nomeados (`:termo`), que também protegem
+contra SQL injection.
+
+**`persistence.xml`.** Define a unidade de persistência `bibliotecaPU`, as
+entidades e a conexão. `hibernate.hbm2ddl.auto=validate` faz o Hibernate
+conferir, na inicialização, se o mapeamento bate com as tabelas criadas pelo
+script SQL. Para ver o SQL gerado, mude `hibernate.show_sql` para `true`.
 
 ### Factory — `ConnectionFactory`
 
-É a única classe que sabe **como** criar uma conexão: URL, usuário, senha e
-driver. Ela expõe `criarConexao()`, e os dados de acesso não aparecem em mais
-nenhum lugar do projeto. Para trocar de servidor, basta mudar essa classe ou as
-variáveis de ambiente.
+É a única classe que sabe **como** criar a infraestrutura de acesso ao banco.
+Na Entrega 1 ela criava `Connection` JDBC; na Entrega 2, `criarEntityManagerFactory()`
+cria a `EntityManagerFactory` da unidade `bibliotecaPU`, aplicando as
+variáveis de ambiente `DB_URL`, `DB_USER` e `DB_PASSWORD` quando definidas.
 
 ### Singleton — `DatabaseConnection`
 
 - Construtor **privado** e método estático `getInstance()` (`synchronized`), que
   cria a instância na primeira chamada e devolve sempre a mesma depois disso.
-- Os DAOs obtêm o gerenciador com `DatabaseConnection.getInstance()` e pedem
-  conexões com `getConnection()`, que delega para a `ConnectionFactory`.
-- Como o enunciado permite, o Singleton é o **gerenciador**, não a conexão
-  física: cada operação abre e fecha a sua conexão, o que evita uma conexão
-  esquecida aberta ou derrubada por timeout.
+- Na Entrega 2 o Singleton guarda a **`EntityManagerFactory`**. Ela é cara de
+  criar (lê o mapeamento, valida o esquema, abre o pool de conexões) e deve
+  existir uma só por aplicação, o que torna o padrão especialmente adequado aqui.
+- `getEntityManager()` devolve um `EntityManager` novo a cada operação. Ele é
+  leve e não é thread-safe, então não deve ser compartilhado.
 - `testarConexao()` é usado no `Main` para avisar logo na abertura se o MySQL
-  estiver fora do ar.
+  estiver fora do ar, e `fechar()` é chamado por um *shutdown hook* para
+  liberar o pool ao sair.
 
 ### Segurança da senha
 
@@ -122,11 +161,14 @@ salt aleatório de 16 bytes e 210.000 iterações. O valor salvo tem o formato
 ### Clean Code
 
 - Nomes descritivos em português, alinhados ao domínio (`pesquisarPorTituloOuAutor`, `lerFormulario`).
-- Métodos curtos com uma responsabilidade cada (`exigirTexto`, `converterInteiro`, `preencherCampos`, `mapear`).
-- Sem duplicação: `preencherCampos` é compartilhado entre INSERT e UPDATE, e `executarConsulta`/`mapear` entre todas as consultas.
+- Métodos curtos com uma responsabilidade cada (`exigirTexto`, `converterInteiro`, `executarEmTransacao`, `violouRestricao`).
+- Sem duplicação: o controle de `EntityManager` e transações fica uma única vez no `DAOBase`.
 - Comentários apenas onde explicam uma decisão.
 
 ## Capturas de tela
+
+As telas são as mesmas nas duas entregas: a troca de JDBC para JPA ficou
+restrita às camadas DAO, Factory e Singleton.
 
 | | |
 |---|---|
