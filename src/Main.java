@@ -13,11 +13,14 @@ public class Main {
         Locale.setDefault(Locale.forLanguageTag("pt-BR"));
         JComponent.setDefaultLocale(Locale.getDefault());
 
+        // Fecha a EntityManagerFactory (e o pool de conexões) ao sair
+        Runtime.getRuntime().addShutdownHook(new Thread(DatabaseConnection::fechar));
+
         SwingUtilities.invokeLater(() -> {
-            if (!DatabaseConnection.getInstance().testarConexao()) {
+            if (!DatabaseConnection.testarConexao()) {
                 JOptionPane.showMessageDialog(null,
                         "Não foi possível conectar ao banco biblioteca_db.\n"
-                                + "Verifique se o MySQL está em execução e os dados em ConnectionFactory.",
+                                + "Verifique se o MySQL está em execução e os dados em persistence.xml.",
                         "Erro de conexão", JOptionPane.ERROR_MESSAGE);
                 System.exit(1);
             }
