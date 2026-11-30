@@ -1,34 +1,42 @@
 package factory;
 
-import java.sql.Connection;
-import java.sql.DriverManager;
-import java.sql.SQLException;
+import jakarta.persistence.EntityManagerFactory;
+import jakarta.persistence.Persistence;
+
+import java.util.HashMap;
+import java.util.Map;
 
 /**
- * Padrão Factory: único lugar do projeto que sabe como criar uma conexão JDBC.
+ * Padrão Factory: único lugar do projeto que sabe como criar a infraestrutura
+ * de acesso ao banco. Na versão JPA, ela cria a EntityManagerFactory da
+ * unidade de persistência "bibliotecaPU" (definida em META-INF/persistence.xml).
  *
- * Os dados de acesso têm valores padrão para ambiente local e podem ser
- * sobrescritos pelas variáveis de ambiente DB_URL, DB_USER e DB_PASSWORD.
+ * URL, usuário e senha vêm do persistence.xml e podem ser sobrescritos pelas
+ * variáveis de ambiente DB_URL, DB_USER e DB_PASSWORD.
  */
 public final class ConnectionFactory {
 
-    private static final String URL_PADRAO =
-            "jdbc:mysql://localhost:3306/biblioteca_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC";
-    private static final String USUARIO_PADRAO = "root";
-    private static final String SENHA_PADRAO = "root";
+    private static final String UNIDADE_PERSISTENCIA = "bibliotecaPU";
 
     private ConnectionFactory() {
     }
 
-    public static Connection criarConexao() throws SQLException {
-        return DriverManager.getConnection(
-                lerConfiguracao("DB_URL", URL_PADRAO),
-                lerConfiguracao("DB_USER", USUARIO_PADRAO),
-                lerConfiguracao("DB_PASSWORD", SENHA_PADRAO));
+    public static EntityManagerFactory criarEntityManagerFactory() {
+        return Persistence.createEntityManagerFactory(UNIDADE_PERSISTENCIA, lerSobrescritas());
     }
 
-    private static String lerConfiguracao(String variavel, String valorPadrao) {
+    private static Map<String, String> lerSobrescritas() {
+        Map<String, String> propriedades = new HashMap<>();
+        sobrescreverSeDefinida(propriedades, "jakarta.persistence.jdbc.url", "DB_URL");
+        sobrescreverSeDefinida(propriedades, "jakarta.persistence.jdbc.user", "DB_USER");
+        sobrescreverSeDefinida(propriedades, "jakarta.persistence.jdbc.password", "DB_PASSWORD");
+        return propriedades;
+    }
+
+    private static void sobrescreverSeDefinida(Map<String, String> propriedades, String propriedade, String variavel) {
         String valor = System.getenv(variavel);
-        return (valor == null || valor.isBlank()) ? valorPadrao : valor;
+        if (valor != null && !valor.isBlank()) {
+            propriedades.put(propriedade, valor);
+        }
     }
 }
